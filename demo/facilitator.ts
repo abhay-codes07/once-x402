@@ -56,20 +56,29 @@ export function hostedFacilitatorFromEnv(): Facilitator | undefined {
   return url && apiKey ? hostedFacilitator(url, apiKey) : undefined;
 }
 
-export interface LossyNetworkOptions {
+export interface ServeOptions {
   port: number;
+  /** Called after each settlement attempt with how long the facilitator took. */
+  onSettled?: (result: SettleResponse, milliseconds: number) => void;
   /**
    * How many settlements to let through and then drop the reply for. This
-   * reproduces the real failure: the money moves, the caller sees a network
-   * error and concludes the payment failed.
+   * injects the failure instead of waiting for it: the money moves, and the
+   * caller sees a network error. Leave it out for an honest network.
    */
-  lostReplies: number;
+  lostReplies?: number;
   onLostReply?: (txHash: string) => void;
 }
 
-/** Puts an unreliable network in front of a facilitator, and serves the result over HTTP. */
-export function behindLossyNetwork(facilitator: Facilitator, options: LossyNetworkOptions): Server {
-  let repliesToLose = options.lostReplies;
+export interface ServedFacilitator {
+  /** Resolves once no settlement is still on its way to the ledger. */
+  idle(): Promise<void>;
+  close(): void;
+}
+
+/** Serves a facilitator over HTTP, the way a resource server expects to reach one. */
+export function serveFacilitator(facilitator: Facilitator, options: ServeOptions): ServedFacilitator {
+  let repliesToLose = options.lostReplies ?? 0;
+  const settling = new Set<Promise<unknown>>();
 
   const app = express();
   app.use(express.json());
@@ -80,14 +89,25 @@ export function behindLossyNetwork(facilitator: Facilitator, options: LossyNetwo
     response.json(await facilitator.verify(request.body));
   });
   app.post("/settle", async (request, response) => {
-    const result = await facilitator.settle(request.body);
+    const started = Date.now();
+    const settlement = facilitator.settle(request.body);
+    settling.add(settlement);
+    const result = await settlement.finally(() => settling.delete(settlement));
+    options.onSettled?.(result, Date.now() - started);
     if (result.success && repliesToLose > 0) {
       repliesToLose--;
       options.onLostReply?.(result.transaction);
       response.socket?.destroy();
       return;
     }
-    response.json(result);
+    // The caller may have stopped waiting; the settlement happened all the same.
+    if (!response.destroyed) response.json(result);
   });
-  return app.listen(options.port);
+  const server = app.listen(options.port);
+  return {
+    idle: async () => {
+      while (settling.size > 0) await Promise.allSettled([...settling]);
+    },
+    close: () => server.close(),
+  };
 }

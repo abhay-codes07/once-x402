@@ -6,7 +6,7 @@ This is not another x402 paywall. It is a small reliability layer that sits besi
 
 Built for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) (14–29 December 2026).
 
-![The web console after a run: the stock x402 client paid twice, the once client paid once](docs/web-console.jpg)
+![The web console after a run: the stock x402 client paid three times and got nothing, the once client paid once](docs/web-console.jpg)
 
 ## The problem
 
@@ -17,7 +17,7 @@ In x402 the payer signs a payment and hands it to the server, and a facilitator 
 
 An agent that retries pays twice. An agent that gives up has paid for nothing. The official Stellar facilitator can itself return `success: false` for a transaction that still lands, when its confirmation polling runs out; this is reported upstream as [x402 #4900](https://github.com/x402-foundation/x402/issues/4900), and the wider retry problem as [#4253](https://github.com/x402-foundation/x402/issues/4253).
 
-`npm run demo` reproduces this on testnet with the unmodified `@x402/fetch`, `@x402/express` and `@x402/stellar` packages: one report delivered, **two payments on-chain**.
+`npm run demo` reproduces this on testnet with the unmodified `@x402/fetch`, `@x402/express` and `@x402/stellar` packages and nothing faked: the seller is set to wait 2.5 seconds for its facilitator, a Stellar settlement takes longer, and the stock client ends up with **three payments on-chain and no report**.
 
 ## The idea
 
@@ -41,7 +41,7 @@ Stellar already records the answer. A Soroban authorization carries a nonce, and
 | Piece | Use |
 |---|---|
 | `payOnce` | A `fetch` that pays at most once per request. Journals each signature before sending it; after a failure it reads the ledger and redeems, waits, or re-signs accordingly. |
-| `redeemSettled` | Wraps the stock x402 Express middleware. If the presented payment already settled on-chain for the right price, it delivers the resource. Each payment buys one response. |
+| `redeemSettled` | Wraps the stock x402 Express middleware. If the presented payment already settled on-chain for the right price, and the presenter proves they hold the payer's key, it delivers the resource. Each payment buys one response. |
 | `once` CLI | `once status <payment>` and `once receipt <tx-hash>`. |
 | MCP server | Tools `payment_status` and `payment_receipt`, so an agent can check before it retries. |
 | Web console | `npm run web`: watch the double payment happen live on testnet next to the fix, then inspect any payment. |
@@ -52,12 +52,16 @@ Stellar already records the answer. A Soroban authorization carries a nonce, and
 import { x402Client } from "@x402/core/client";
 import { createEd25519Signer } from "@x402/stellar";
 import { ExactStellarScheme } from "@x402/stellar/exact/client";
-import { fileJournal, payOnce } from "./src/index.ts";
+import { fileJournal, keypairSigner, payOnce } from "./src/index.ts";
 
-const signer = createEd25519Signer(process.env.STELLAR_SECRET!, "stellar:testnet");
-const client = new x402Client().register("stellar:*", new ExactStellarScheme(signer));
+const secret = process.env.STELLAR_SECRET!;
+const client = new x402Client().register("stellar:*", new ExactStellarScheme(createEd25519Signer(secret, "stellar:testnet")));
 
-const fetchPayingOnce = payOnce({ client, journal: fileJournal(".once/journal.json") });
+const fetchPayingOnce = payOnce({
+  client,
+  journal: fileJournal(".once/journal.json"),
+  proveWith: keypairSigner(secret), // lets a server check that a settled payment is yours
+});
 const response = await fetchPayingOnce("https://api.example.com/report");
 ```
 
@@ -83,24 +87,27 @@ npm install
 npm run demo
 ```
 
-The demo takes about a minute. It starts a paid API and a real x402 facilitator on localhost, makes the facilitator lose its reply to the first settlement, and runs two agents against that failure. Expected output ends with:
+The demo takes about a minute. It starts a paid API and a real x402 facilitator on localhost. The API is given one ordinary setting, `HTTPFacilitatorClient({ timeoutMs: 2500 })`: it waits 2.5 seconds for its facilitator. A Stellar settlement waits for a ledger to close, which takes longer, so the API answers with an error while the payment lands anyway. Two agents then buy the same report. Expected output ends with:
 
 ```
 Result
 
   Stock x402
-    reports delivered: 1    payments on-chain: 2
-      https://stellar.expert/explorer/testnet/tx/b2c301e0...
-      https://stellar.expert/explorer/testnet/tx/f8e51f59...
+    reports delivered: 0    payments on-chain: 3
+      https://stellar.expert/explorer/testnet/tx/b8145555...
+      https://stellar.expert/explorer/testnet/tx/0cb9eaa9...
+      https://stellar.expert/explorer/testnet/tx/a778ff99...
 
   With once
     reports delivered: 1    payments on-chain: 1
-      https://stellar.expert/explorer/testnet/tx/ec562c6d...
+      https://stellar.expert/explorer/testnet/tx/9edcbdc2...
 
-The stock client paid twice for one report. With once, the same failure cost one payment.
+The stock client paid 3 times and got nothing. With once, the same failure cost one payment for one report.
 ```
 
-The payment counts are read from the token contract's events on testnet, not from the demo's own bookkeeping. The process exits non-zero if the result is anything else.
+The payment counts are read from the token contract's events on testnet, not from the demo's own bookkeeping. The process exits non-zero if `once` does not deliver one report for one payment.
+
+Because the failure is real, ledger timing decides it. Now and then a settlement beats the 2.5 seconds and the stock client is simply served; the demo says so and you can run it again. For a run that fails the same way every time, `npm run demo:lost-reply` drops the facilitator's reply to the first settlement on purpose: the stock client then gets one report for two payments.
 
 ### Against the hosted OpenZeppelin facilitator
 
@@ -112,7 +119,7 @@ curl https://channels.openzeppelin.com/testnet/gen     # prints {"apiKey":"..."}
 npm run demo
 ```
 
-The log then reads `payments are settled by the hosted facilitator at channels.openzeppelin.com`, and the result is the same: two payments with the stock client, one with `once`. Those settlements are fee-bumped and submitted from OpenZeppelin's channel accounts, which `once receipt` shows as separate "submitted by" and "fee paid by" accounts.
+The log then reads `payments are settled by the hosted facilitator at channels.openzeppelin.com`, and the result is the same: the stock client pays repeatedly, `once` pays one time. Those settlements are fee-bumped and submitted from OpenZeppelin's channel accounts, which `once receipt` shows as separate "submitted by" and "fee paid by" accounts.
 
 ### In a browser
 
@@ -127,7 +134,7 @@ The web console runs both scenarios side by side and streams each step. Its insp
 Other commands:
 
 ```bash
-npm test                 # 32 unit tests, offline
+npm test                 # 38 unit tests, offline
 npm run typecheck
 
 npm run once -- status .once/settled-payment.txt   # the payment the demo just made: SETTLED
@@ -149,25 +156,27 @@ MCP client configuration:
 
 Everything runs on Stellar testnet (Protocol 30). No contract is deployed: `once` reads state the protocol already writes. Payments in the demo are test XLM moved through its Stellar Asset Contract, `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`.
 
-Transactions from demo runs on 27 December 2026.
+Transactions from `npm run demo` on 27 December 2026. In each run the API gave up on every settlement after 2.5 seconds, and every one of them landed.
 
 With the demo's own facilitator:
 
 | What | Transaction |
 |---|---|
-| Stock x402, first payment (settled, reply lost) | [`b2c301e045cb5e5f9bced30f26984444be6b0ce27b6007276de536dc7ecaeb92`](https://stellar.expert/explorer/testnet/tx/b2c301e045cb5e5f9bced30f26984444be6b0ce27b6007276de536dc7ecaeb92) |
-| Stock x402, second payment for the same report | [`f8e51f59b9a340013594c420425e80c89ebfb8e3dd9def53a3d58112810e0108`](https://stellar.expert/explorer/testnet/tx/f8e51f59b9a340013594c420425e80c89ebfb8e3dd9def53a3d58112810e0108) |
-| With `once`, the only payment (settled, reply lost, then redeemed) | [`ec562c6d4d4a3cf68fcfde13a780db4eb21f5d9e699a354e01ee2d234fd0216f`](https://stellar.expert/explorer/testnet/tx/ec562c6d4d4a3cf68fcfde13a780db4eb21f5d9e699a354e01ee2d234fd0216f) |
+| Stock x402, first payment, no report | [`b814555569e7f20260b086fb8ff131b9f574e2c25a8fa935ee633e7e33642ebc`](https://stellar.expert/explorer/testnet/tx/b814555569e7f20260b086fb8ff131b9f574e2c25a8fa935ee633e7e33642ebc) |
+| Stock x402, second payment, no report | [`0cb9eaa9ccba99123600f0e385cacd74fc3718c8e65d42f127df8a27a376d4cd`](https://stellar.expert/explorer/testnet/tx/0cb9eaa9ccba99123600f0e385cacd74fc3718c8e65d42f127df8a27a376d4cd) |
+| Stock x402, third payment, no report | [`a778ff9966c46c3c565b9aaec60ab698b3a535552f6cebe9f21ff71fcd5238c2`](https://stellar.expert/explorer/testnet/tx/a778ff9966c46c3c565b9aaec60ab698b3a535552f6cebe9f21ff71fcd5238c2) |
+| With `once`, the only payment, redeemed for the report | [`9edcbdc218691b5fdb12588f5507f4fb3fe42af69adca054f88f3835b249f9cf`](https://stellar.expert/explorer/testnet/tx/9edcbdc218691b5fdb12588f5507f4fb3fe42af69adca054f88f3835b249f9cf) |
 
 Settled by the hosted OpenZeppelin facilitator (fee-bumped, through its Channels service):
 
 | What | Transaction |
 |---|---|
-| Stock x402, first payment (settled, reply lost) | [`3aa16ee76fdc56d971590edbc5804680ba41926964af04f3fc260498025f9135`](https://stellar.expert/explorer/testnet/tx/3aa16ee76fdc56d971590edbc5804680ba41926964af04f3fc260498025f9135) |
-| Stock x402, second payment for the same report | [`59d9261980d852caea43053d88137e39ac5231d7de9a2371df77fc4d24bff30f`](https://stellar.expert/explorer/testnet/tx/59d9261980d852caea43053d88137e39ac5231d7de9a2371df77fc4d24bff30f) |
-| With `once`, the only payment (settled, reply lost, then redeemed) | [`59cae037f15c001a4431aa719ead819dd794484da78dff32a89e46eaf9b22584`](https://stellar.expert/explorer/testnet/tx/59cae037f15c001a4431aa719ead819dd794484da78dff32a89e46eaf9b22584) |
+| Stock x402, first payment, no report | [`855eae3a47502de0ed767baab5eee30f113b058d605244cb56f41b2060db04bc`](https://stellar.expert/explorer/testnet/tx/855eae3a47502de0ed767baab5eee30f113b058d605244cb56f41b2060db04bc) |
+| Stock x402, second payment, no report | [`a712a448bd88c696d0b05fd684fb371d7eeaa27abafe78fe8a97186a2ed4d6fc`](https://stellar.expert/explorer/testnet/tx/a712a448bd88c696d0b05fd684fb371d7eeaa27abafe78fe8a97186a2ed4d6fc) |
+| Stock x402, third payment, no report | [`fe4524fb4afa8e791e51ac5124fc403925beb15b5aa95f8d3447cc6f59bb77c8`](https://stellar.expert/explorer/testnet/tx/fe4524fb4afa8e791e51ac5124fc403925beb15b5aa95f8d3447cc6f59bb77c8) |
+| With `once`, the only payment, redeemed for the report | [`cd00dfe9dde72775c844ce77e9741e9c769b1fc5c3e5552faf58ac8549d9fdf9`](https://stellar.expert/explorer/testnet/tx/cd00dfe9dde72775c844ce77e9741e9c769b1fc5c3e5552faf58ac8549d9fdf9) |
 
-In each table the first two share a payer and payee; that pair is the double payment. Stellar RPC keeps about seven days of history, so after that `once receipt` on these hashes reports "not found" while the explorer links keep working. Running `npm run demo` produces fresh ones.
+In each table the first three share a payer and payee: one agent paying three times for a report it never got. Stellar RPC keeps about seven days of history, so after that `once receipt` on these hashes reports "not found"; the explorer links keep working.
 
 ## How it works
 
@@ -179,8 +188,9 @@ src/
   status.ts          settled | pending | unpaid | unknown   (classify() is pure)
   client/payOnce.ts  the exactly-once fetch       client/journal.ts      write-ahead record of signed payments
   server/redeem.ts   the Express wrapper          server/redemptions.ts  one response per payment
+  proof.ts           the payer's signed proof that a settled payment is theirs
   cli.ts  mcp.ts  format.ts
-demo/                paid API, facilitator with a lossy network, the two agents
+demo/                paid API with a short facilitator timeout, facilitator, the two agents
 web/                 the web console: a small Express server and a static page, no build step
 test/                unit tests; test/fixtures holds one real, expired testnet payment
 ```
@@ -188,6 +198,8 @@ test/                unit tests; test/fixtures holds one real, expired testnet p
 A status check is one `getLedgerEntries` call for the nonce. If the nonce is spent or the signature has expired, it adds one `getEvents` call for transfers from payer to payee over the validity window, and reads candidate transactions until one carries the same nonce. A failed transaction rolls back its nonce, so "failed on-chain" correctly reads as `pending` or `unpaid`, never `settled`.
 
 The server never trusts the nonce alone. A caller could present a header reusing one of their own spent nonces, so `redeemSettled` requires the actual transaction and checks its payee, asset and amount against the route's price.
+
+It does not trust the payment header alone either. Once a payment has settled, its signed authorization is public on the ledger and anyone could copy it into a header. So `payOnce` adds an `X-Once-Proof` header: a timestamp and a signature, made with the payer's key in Stellar's signed-message format (SEP-53), over the payment's id, the request's method and path, and the time. `redeemSettled` honours a settled payment only when that signature verifies against the payer's address and is less than five minutes old; otherwise it answers `403 payer_proof_required`.
 
 ## Related work, and what is different here
 
@@ -203,15 +215,15 @@ What `once` does differently:
 1. **It reads the nonce entry directly.** One `getLedgerEntries` call says whether a signature was spent. No event scan is needed for the common case, and no stored state at all.
 2. **It proves the negative.** `unpaid` is a verdict, not a timeout: the expiration ledger has closed and the validity window holds no settlement, so signing again cannot double-pay. `pending` says the opposite just as firmly.
 3. **The client is protected on its own.** `payOnce` needs nothing from the server or facilitator. Against a server that has never heard of `once`, the agent still pays at most once and holds a receipt for the payment that was not delivered.
-4. **It is small.** Under 900 lines of TypeScript over the official x402 packages, with no database, no contract and no service to run.
+4. **It is small.** About 1,000 lines of TypeScript over the official x402 packages, with no database, no contract and no service to run.
 
 ## What is unfinished, mocked or untested
 
-- **The failure is injected.** A local proxy sits between the API and the facilitator and deliberately drops one reply after the settlement has gone through. The facilitator is real (the official `@x402/stellar` scheme locally, or the hosted OpenZeppelin service) and so are the on-chain payments; the network fault is simulated.
+- **One seller setting causes the failure.** The demo's API uses a 2.5 second facilitator timeout, far below the x402 default of 90 seconds, so that every settlement outlasts it. Nothing else is altered: the packages, the facilitator and the payments are real. A seller with the default timeout would see this failure only when a facilitator or the network is slow. `npm run demo:lost-reply` is the one mode that injects a fault.
 - **Testnet only.** `stellar:pubnet` is configured and the RPC calls are the same, but no mainnet payment has been made or decoded with this code. A scan of 251 recent mainnet USDC transfers found none shaped like an x402 payment to test against.
 - **x402 `exact` scheme only.** MPP charge payments use the same Soroban authorization and should decode with `authorizationFromTransaction`, but MPP is not wired in or tested. MPP channels are out of scope: their payments are off-chain.
 - **History limit.** Verdicts rely on RPC history (about seven days by default). Older expired payments return `unknown` rather than a guess. `unpaid` is only given when every ledger of the signature's validity window was read from a node that had reached the expiration ledger. The window comes from the payment's own `maxTimeoutSeconds`, with a floor of 720 ledgers (about an hour); a bare transaction with no stated timeout and a longer validity than that could be misjudged.
-- **Redemption does not prove who is asking.** A settled payment's signed authorization is public on the ledger, so someone who copies it could redeem a payment before its payer does. The window is the gap between a settlement and its delivery, but it is real; closing it needs the payer to sign a fresh challenge, which is not built.
+- **The payer's proof covers ordinary accounts only.** It is an ed25519 signature checked against a `G...` address. A payer that is a smart account has no single key to check, so its settled payments are not redeemed. A proof can be replayed for five minutes by someone who intercepts it, but only for the same payment and route, and a payment is redeemed once.
 - **A reply lost after a normal delivery is not recovered.** If the server sent the paid response and it was lost on the way, the payment counts as used and a retry gets `409`. The agent still pays only once and holds the receipt (`PaidNotDeliveredError`), but re-serving a response needs the server to store it, which `once` does not do. That journal entry then stays until it is removed by hand.
 - **Stores are simple.** The journal and redemption stores are in-memory by default, so they forget on restart; `fileJournal` and `fileRedemptions` keep one JSON file each, written atomically. A second presentation of a payment that is still being served is refused, but only within one process; a server running several instances needs a shared store.
 - **A request is identified by method, URL and text body.** Binary or streamed bodies are not hashed, so two such requests to one URL share a journal entry.

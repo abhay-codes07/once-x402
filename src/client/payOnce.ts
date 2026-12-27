@@ -3,6 +3,7 @@ import { x402Client, x402HTTPClient } from "@x402/core/client";
 import type { PaymentPayload } from "@x402/core/types";
 import { authorizationFromPayload } from "../authorization.ts";
 import type { RpcUrls } from "../chain.ts";
+import { createProof, PROOF_HEADER, type MessageSigner } from "../proof.ts";
 import type { Receipt } from "../receipt.ts";
 import { ledgerStatusReader, type StatusReader } from "../status.ts";
 import { memoryJournal, type PaymentJournal } from "./journal.ts";
@@ -12,6 +13,12 @@ export interface PayOnceOptions {
   client: x402Client;
   /** Where open payments are remembered. Use `fileJournal` to survive restarts. */
   journal?: PaymentJournal;
+  /**
+   * Signs with the payer's key (see `keypairSigner`). A server running
+   * `redeemSettled` only honours a settled payment for whoever can prove they
+   * are its payer, so without this a payment that settled cannot be redeemed.
+   */
+  proveWith?: MessageSigner;
   rpcUrls?: RpcUrls;
   /** How a payment's fate is determined. Defaults to reading the ledger. */
   readStatus?: StatusReader;
@@ -48,6 +55,7 @@ export function payOnce(options: PayOnceOptions) {
   const {
     client,
     journal = memoryJournal(),
+    proveWith,
     readStatus = ledgerStatusReader(options.rpcUrls),
     fetch: send = fetch,
     pollMs = 5000,
@@ -56,8 +64,15 @@ export function payOnce(options: PayOnceOptions) {
   } = options;
   const http = new x402HTTPClient(client);
 
-  const sendWithPayment = (url: string, init: RequestInit | undefined, payload: PaymentPayload) =>
-    send(url, { ...init, headers: { ...headersOf(init), ...http.encodePaymentSignatureHeader(payload) } });
+  async function sendWithPayment(url: string, init: RequestInit | undefined, payload: PaymentPayload) {
+    const headers = { ...headersOf(init), ...http.encodePaymentSignatureHeader(payload) };
+    if (proveWith) {
+      const { pathname, search } = new URL(url);
+      const request = { method: init?.method ?? "GET", path: pathname + search };
+      headers[PROOF_HEADER] = await createProof(proveWith, authorizationFromPayload(payload), request);
+    }
+    return send(url, { ...init, headers });
+  }
 
   /** Sees one signed payment through. Returns nothing only when it is proven unpaid. */
   async function resolve(url: string, init: RequestInit | undefined, payload: PaymentPayload) {

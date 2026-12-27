@@ -2,8 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { x402Client } from "@x402/core/client";
 import { encodePaymentRequiredHeader } from "@x402/core/http";
-import { memoryJournal, PaidNotDeliveredError, payOnce, type PaymentStatus } from "../src/index.ts";
-import { HEADER, PAYLOAD, RECEIPT } from "./fixtures.ts";
+import {
+  keypairSigner,
+  memoryJournal,
+  PaidNotDeliveredError,
+  payOnce,
+  PROOF_HEADER,
+  verifyProof,
+  type PaymentStatus,
+} from "../src/index.ts";
+import { AUTHORIZATION, HEADER, PAYER, PAYLOAD, RECEIPT } from "./fixtures.ts";
 
 const URL = "https://api.example/report";
 
@@ -121,4 +129,18 @@ test("treats different request bodies to one URL as different purchases", async 
   assert.equal(await journal.get(`POST ${URL}`), undefined);
   await fetchOnce(URL, { method: "POST", body: "b" });
   assert.equal(state.signed, 2, "the second body is a new purchase, not a redemption of the first");
+});
+
+test("sends a proof signed by the payer with every paid request", async () => {
+  const { client } = countingClient();
+  const proofs: (string | null)[] = [];
+  const fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    if (!headers.has("payment-signature")) return paymentRequired();
+    proofs.push(headers.get(PROOF_HEADER));
+    return new Response("report");
+  }) as typeof globalThis.fetch;
+  await payOnce({ client, fetch, proveWith: keypairSigner(PAYER.secret()) })(`${URL}?day=1`);
+  assert.equal(proofs.length, 1);
+  assert.equal(verifyProof(proofs[0] ?? undefined, AUTHORIZATION, { method: "GET", path: "/report?day=1" }), true);
 });

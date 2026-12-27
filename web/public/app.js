@@ -47,7 +47,8 @@ function printResult(lane, result) {
     }),
   );
   const stamp = $(".stamp", slip);
-  stamp.textContent = paidOnce ? "PAID ONCE" : result.payments.length > 1 ? "PAID TWICE" : "NOT DELIVERED";
+  const count = result.payments.length;
+  stamp.textContent = paidOnce ? "PAID ONCE" : count === 2 ? "PAID TWICE" : count > 2 ? `PAID ${count} TIMES` : "NOT DELIVERED";
   stamp.hidden = false;
   if (result.paymentHeader) {
     paymentFromRun = result.paymentHeader;

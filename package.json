@@ -9,6 +9,7 @@
   },
   "scripts": {
     "demo": "tsx --env-file-if-exists=.env demo/run.ts",
+    "demo:lost-reply": "tsx --env-file-if-exists=.env demo/run.ts lost-reply",
     "demo:unsent": "tsx demo/unsent.ts",
     "web": "tsx --env-file-if-exists=.env web/server.ts",
     "once": "tsx src/cli.ts",

@@ -9,6 +9,8 @@ import { ASSET, NETWORK, PRICE } from "./settings.ts";
 export interface PaidApiOptions {
   port: number;
   facilitatorUrl: string;
+  /** How long the API waits for its facilitator before giving up. The x402 default is 90 seconds. */
+  facilitatorTimeoutMs?: number;
   payTo: string;
   /** Wrap the stock x402 middleware with `redeemSettled`. */
   redeem: boolean;
@@ -17,7 +19,7 @@ export interface PaidApiOptions {
 /** An API that sells one resource, `GET /report`, through the stock x402 Express middleware. */
 export function startPaidApi(options: PaidApiOptions): Server {
   const resourceServer = new x402ResourceServer(
-    new HTTPFacilitatorClient({ url: options.facilitatorUrl }),
+    new HTTPFacilitatorClient({ url: options.facilitatorUrl, timeoutMs: options.facilitatorTimeoutMs }),
   ).register(NETWORK, new ExactStellarScheme());
 
   const charge = paymentMiddleware(

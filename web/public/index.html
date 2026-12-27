@@ -29,8 +29,9 @@
       <section aria-labelledby="race-title">
         <h2 id="race-title">One failure, two clients</h2>
         <p class="section-note">
-          Both lanes buy the same report for 0.1 test XLM. In both, the facilitator settles the first payment on-chain
-          and then its reply is lost, so the API answers with an error.
+          Both lanes buy the same report for 0.1 test XLM from an API that waits 2.5 seconds for its facilitator. A
+          Stellar settlement takes longer than that, so the API answers with an error while the money moves anyway.
+          Nothing is faked.
         </p>
         <div class="lanes">
           <article class="slip" id="lane-stock" data-state="idle">
@@ -124,8 +125,8 @@
     </main>
 
     <footer class="foot">
-      Built for Stellar Hacks: Full Orbit. The payments are real testnet transactions; the lost reply is injected by
-      the demo facilitator.
+      Built for Stellar Hacks: Full Orbit. The payments are real testnet transactions, and the failure is a real
+      timeout setting of the stock x402 server.
     </footer>
 
     <script src="app.js" type="module"></script>

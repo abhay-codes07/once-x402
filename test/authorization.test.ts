@@ -13,7 +13,7 @@ test("rejects a header that is not a Stellar payment", () => {
 });
 
 test("identifies a payment by network, payer and nonce", () => {
-  assert.equal(paymentId(AUTHORIZATION), `stellar:testnet:${AUTHORIZATION.payer}:4798974014486572531`);
+  assert.equal(paymentId(AUTHORIZATION), `stellar:testnet:${AUTHORIZATION.payer}:4155738803718458961`);
 });
 
 test("builds the temporary nonce entry key Soroban writes when a signature is spent", () => {
