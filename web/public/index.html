@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>once: exactly-once x402 payments on Stellar</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <span class="mark">once</span>
+      <span class="bar-note">Stellar testnet · x402 exact scheme</span>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Your agent paid.<br />Did the payment land?</h1>
+        <p class="lede">
+          When a paid x402 request fails, the payer cannot tell whether the money moved. Retry and you may pay twice.
+          Give up and you may have paid for nothing. <strong>once</strong> reads the answer from the Stellar ledger,
+          so every request is paid for exactly one time.
+        </p>
+        <div class="actions">
+          <button id="run" class="primary">Run the failure on testnet</button>
+          <span id="run-note" class="note">Real transactions, throwaway accounts, about a minute.</span>
+        </div>
+      </section>
+
+      <section aria-labelledby="race-title">
+        <h2 id="race-title">One failure, two clients</h2>
+        <p class="section-note">
+          Both lanes buy the same report for 0.1 test XLM. In both, the facilitator settles the first payment on-chain
+          and then its reply is lost, so the API answers with an error.
+        </p>
+        <div class="lanes">
+          <article class="slip" id="lane-stock" data-state="idle">
+            <header>
+              <h3>Stock x402</h3>
+              <p>Unmodified <code>@x402/fetch</code> and <code>@x402/express</code></p>
+            </header>
+            <ol class="events" aria-live="polite"></ol>
+            <footer>
+              <dl>
+                <div><dt>Reports delivered</dt><dd data-field="delivered">–</dd></div>
+                <div><dt>Payments on-chain</dt><dd data-field="payments">–</dd></div>
+              </dl>
+              <ul class="txs"></ul>
+              <p class="stamp" hidden></p>
+            </footer>
+          </article>
+
+          <article class="slip" id="lane-once" data-state="idle">
+            <header>
+              <h3>With once</h3>
+              <p><code>payOnce</code> on the client, <code>redeemSettled</code> on the server</p>
+            </header>
+            <ol class="events" aria-live="polite"></ol>
+            <footer>
+              <dl>
+                <div><dt>Reports delivered</dt><dd data-field="delivered">–</dd></div>
+                <div><dt>Payments on-chain</dt><dd data-field="payments">–</dd></div>
+              </dl>
+              <ul class="txs"></ul>
+              <p class="stamp" hidden></p>
+            </footer>
+          </article>
+        </div>
+      </section>
+
+      <section aria-labelledby="inspect-title">
+        <h2 id="inspect-title">Ask the ledger about any payment</h2>
+        <p class="section-note">
+          Paste the <code>PAYMENT-SIGNATURE</code> header you sent, or a transaction hash. The verdict comes from a
+          Stellar RPC node. No facilitator, server or indexer is trusted.
+        </p>
+        <div class="inspect">
+          <form id="inspect-form">
+            <label for="payment">Payment header or transaction hash</label>
+            <textarea id="payment" rows="7" spellcheck="false" placeholder="eyJ4NDAyVmVyc2lvbiI6Mi…  or  ec562c6d4d4a…"></textarea>
+            <div class="actions">
+              <button class="primary" type="submit">Check</button>
+              <button type="button" id="use-run" disabled>Use the payment from the run</button>
+              <button type="button" id="unsent">Sign one and never send it</button>
+            </div>
+          </form>
+          <article class="slip verdict" id="verdict" data-state="idle" aria-live="polite">
+            <p class="verdict-word">No payment checked yet</p>
+            <p class="verdict-meaning">The three possible verdicts are listed below.</p>
+            <dl class="rows"></dl>
+          </article>
+        </div>
+      </section>
+
+      <section aria-labelledby="how-title">
+        <h2 id="how-title">Why the ledger can answer</h2>
+        <p class="section-note">
+          An x402 payment on Stellar is a Soroban authorization: a signed <code>transfer</code> with a nonce and a last
+          valid ledger. When the signature is spent, the network writes an entry keyed by payer and nonce. That makes
+          three states, and each one tells the payer what to do.
+        </p>
+        <table class="verdicts">
+          <thead>
+            <tr><th>Verdict</th><th>What the ledger shows</th><th>What to do</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="chip settled">settled</span></td>
+              <td>The nonce entry exists and the transaction is found.</td>
+              <td>Do not pay again. Present the same payment to get the resource.</td>
+            </tr>
+            <tr>
+              <td><span class="chip pending">pending</span></td>
+              <td>No nonce entry, and the expiration ledger has not closed.</td>
+              <td>Wait. The first signature can still take the money.</td>
+            </tr>
+            <tr>
+              <td><span class="chip unpaid">unpaid</span></td>
+              <td>The expiration ledger closed with no settlement.</td>
+              <td>The signature is dead. Paying again is safe.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <footer class="foot">
+      Built for Stellar Hacks: Full Orbit. The payments are real testnet transactions; the lost reply is injected by
+      the demo facilitator.
+    </footer>
+
+    <script src="app.js" type="module"></script>
+  </body>
+</html>
