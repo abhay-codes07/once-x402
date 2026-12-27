@@ -100,3 +100,20 @@ test("refuses a second presentation while the first is still being served", asyn
   assert.equal((await first).status, 200);
   listener.close();
 });
+
+test("a redemption whose handler fails does not use the payment up", async () => {
+  let failing = true;
+  const app = express();
+  const charge: express.RequestHandler = (_request, response) => void response.status(402).json({});
+  app.use(redeemSettled({ terms: () => TERMS, readStatus: async () => ({ state: "settled", receipt: RECEIPT }) }, charge));
+  app.get("/report", (_request, response) => void (failing ? response.status(500).json({}) : response.json({ report: true })));
+  const listener = app.listen(0);
+  const get = () =>
+    fetch(`http://localhost:${(listener.address() as AddressInfo).port}/report`, { headers: { "PAYMENT-SIGNATURE": HEADER } });
+
+  assert.equal((await get()).status, 500);
+  failing = false;
+  assert.equal((await get()).status, 200);
+  assert.equal((await get()).status, 409);
+  listener.close();
+});

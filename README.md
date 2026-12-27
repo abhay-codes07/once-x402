@@ -127,7 +127,7 @@ The web console runs both scenarios side by side and streams each step. Its insp
 Other commands:
 
 ```bash
-npm test                 # 24 unit tests, offline
+npm test                 # 32 unit tests, offline
 npm run typecheck
 
 npm run once -- status .once/settled-payment.txt   # the payment the demo just made: SETTLED
@@ -210,10 +210,12 @@ What `once` does differently:
 - **The failure is injected.** A local proxy sits between the API and the facilitator and deliberately drops one reply after the settlement has gone through. The facilitator is real (the official `@x402/stellar` scheme locally, or the hosted OpenZeppelin service) and so are the on-chain payments; the network fault is simulated.
 - **Testnet only.** `stellar:pubnet` is configured and the RPC calls are the same, but no mainnet payment has been made or decoded with this code. A scan of 251 recent mainnet USDC transfers found none shaped like an x402 payment to test against.
 - **x402 `exact` scheme only.** MPP charge payments use the same Soroban authorization and should decode with `authorizationFromTransaction`, but MPP is not wired in or tested. MPP channels are out of scope: their payments are off-chain.
-- **History limit.** Verdicts rely on RPC history (about seven days by default). Older expired payments return `unknown` rather than a guess. The search assumes a signature was valid for at most 720 ledgers (about an hour); x402 uses about 12.
-- **Stores are simple.** The journal and redemption stores are in-memory or a single JSON file. A second presentation of a payment that is still being served is refused, but only within one process; a server running several instances needs a shared store.
+- **History limit.** Verdicts rely on RPC history (about seven days by default). Older expired payments return `unknown` rather than a guess. `unpaid` is only given when every ledger of the signature's validity window was read from a node that had reached the expiration ledger. The window comes from the payment's own `maxTimeoutSeconds`, with a floor of 720 ledgers (about an hour); a bare transaction with no stated timeout and a longer validity than that could be misjudged.
+- **Redemption does not prove who is asking.** A settled payment's signed authorization is public on the ledger, so someone who copies it could redeem a payment before its payer does. The window is the gap between a settlement and its delivery, but it is real; closing it needs the payer to sign a fresh challenge, which is not built.
+- **A reply lost after a normal delivery is not recovered.** If the server sent the paid response and it was lost on the way, the payment counts as used and a retry gets `409`. The agent still pays only once and holds the receipt (`PaidNotDeliveredError`), but re-serving a response needs the server to store it, which `once` does not do. That journal entry then stays until it is removed by hand.
+- **Stores are simple.** The journal and redemption stores are in-memory by default, so they forget on restart; `fileJournal` and `fileRedemptions` keep one JSON file each, written atomically. A second presentation of a payment that is still being served is refused, but only within one process; a server running several instances needs a shared store.
 - **A request is identified by method, URL and text body.** Binary or streamed bodies are not hashed, so two such requests to one URL share a journal entry.
-- **Plain accounts only.** Smart-account payers (delegated credentials) and muxed payee addresses are parsed but untested. If the payee is the asset's issuer, the token emits `burn` instead of `transfer` and the settlement is not found.
+- **Plain accounts only.** Smart-account payers (delegated credentials) and muxed payee addresses are parsed but untested. When the payee or payer is the asset's issuer the token emits `burn` or `mint` instead of `transfer`; the search looks for those too, but that path has not been run against a real payment.
 - **XLM in the demo, not USDC.** x402 defaults to USDC, but testnet USDC needs a trustline and a faucet behind a captcha, so the demo pays in test XLM to stay one command. The code is asset-agnostic.
 - **The web console is a local tool.** It has no authentication and starts real testnet runs; do not expose it to the internet.
 - **No published package.** Import from `src/` for now.

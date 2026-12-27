@@ -60,6 +60,10 @@ export function redeemSettled(options: RedeemOptions, chargeMiddleware: RequestH
         response.status(409).json({ error: "payment_already_redeemed", transaction: status.receipt.txHash });
         return;
       }
+      // A response that failed, or never finished being sent, did not use the payment up.
+      response.on("close", () => {
+        if (!response.writableFinished || response.statusCode >= 400) void store.release(id);
+      });
       response.setHeader(REDEEMED_HEADER, status.receipt.txHash);
       return next();
     }

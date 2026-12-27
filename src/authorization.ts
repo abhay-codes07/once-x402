@@ -16,6 +16,11 @@ export interface PaymentAuthorization {
   amount: bigint;
   nonce: bigint;
   expirationLedger: number;
+  /**
+   * The most ledgers the signature can have been valid for, when the payment
+   * states its timeout. Bounds how far back a settlement has to be searched for.
+   */
+  validityLedgers?: number;
 }
 
 /** Thrown when a transaction is not a single delegated SEP-41 transfer. */
@@ -41,7 +46,12 @@ export function authorizationFromPayload(payload: PaymentPayload): PaymentAuthor
     throw new Error("Payment payload has no Stellar transaction");
   }
   const transaction = new Transaction(transactionXdr, networkPassphrase(network));
-  return authorizationFromTransaction(transaction, network);
+  const timeoutSeconds = payload.accepted?.maxTimeoutSeconds;
+  return {
+    ...authorizationFromTransaction(transaction, network),
+    // Ledgers close no faster than one a second, so the timeout in seconds is a safe bound in ledgers.
+    ...(typeof timeoutSeconds === "number" ? { validityLedgers: Math.ceil(timeoutSeconds) } : {}),
+  };
 }
 
 /**

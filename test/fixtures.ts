@@ -14,6 +14,7 @@ export const AUTHORIZATION: PaymentAuthorization = {
   amount: 1_000_000n,
   nonce: 4798974014486572531n,
   expirationLedger: 6461527,
+  validityLedgers: 60,
 };
 
 export const RECEIPT: Receipt = {

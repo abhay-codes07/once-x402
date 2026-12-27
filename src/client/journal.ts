@@ -1,6 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import type { PaymentPayload } from "@x402/core/types";
+import { readJsonFile, writeJsonFile } from "../files.ts";
 
 /**
  * Remembers every payment that has been signed but not yet resolved, keyed by
@@ -24,17 +23,8 @@ export function memoryJournal(): PaymentJournal {
 
 /** A journal in one JSON file, so open payments survive a restart. */
 export function fileJournal(path: string): PaymentJournal {
-  const read = (): Record<string, PaymentPayload> => {
-    try {
-      return JSON.parse(readFileSync(path, "utf8"));
-    } catch {
-      return {};
-    }
-  };
-  const write = (open: Record<string, PaymentPayload>) => {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, JSON.stringify(open, null, 2));
-  };
+  const read = () => readJsonFile<Record<string, PaymentPayload>>(path, {});
+  const write = (open: Record<string, PaymentPayload>) => writeJsonFile(path, open);
   return {
     get: async (key) => read()[key],
     put: async (key, payload) => write({ ...read(), [key]: payload }),
