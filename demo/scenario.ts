@@ -7,7 +7,7 @@ import { createEd25519Signer } from "@x402/stellar";
 import { ExactStellarScheme } from "@x402/stellar/exact/client";
 import { connect, memoryJournal, payOnce, REDEEMED_HEADER, type PaymentJournal } from "../src/index.ts";
 import { fundedAccount } from "./accounts.ts";
-import { startFacilitator } from "./facilitator.ts";
+import { behindLossyNetwork, hostedFacilitatorFromEnv, localFacilitator } from "./facilitator.ts";
 import { startPaidApi } from "./paidApi.ts";
 import { ASSET, NETWORK, PRICE } from "./settings.ts";
 
@@ -39,18 +39,20 @@ export function testnetClient(secret: string): x402Client {
 }
 
 /**
- * Starts a fresh payer, payee, facilitator and paid API on testnet, makes the
- * facilitator lose its reply to the first settlement, and lets one agent buy a
- * report. The stock scenario uses unmodified x402 packages on both sides; the
+ * Starts a fresh payer, payee and paid API on testnet, puts a lossy network in
+ * front of the facilitator so its reply to the first settlement is lost, and
+ * lets one agent buy a report. The facilitator is the hosted one named in
+ * FACILITATOR_URL when that is set, and otherwise a local one. The stock scenario uses unmodified x402 packages on both sides; the
  * once scenario adds `payOnce` to the client and `redeemSettled` to the server.
  */
 export async function runScenario(kind: AgentKind, port: number, emit: (event: DemoEvent) => void): Promise<Outcome> {
   emit({ actor: "setup", text: "funding throwaway testnet accounts" });
-  const [payer, payee, facilitatorAccount] = await Promise.all([fundedAccount(), fundedAccount(), fundedAccount()]);
+  const [payer, payee] = await Promise.all([fundedAccount(), fundedAccount()]);
+  const settler = hostedFacilitatorFromEnv() ?? localFacilitator((await fundedAccount()).secret());
+  emit({ actor: "setup", text: `payments are settled by the ${settler.name}` });
   const { sequence: startLedger } = await chain.rpc.getLatestLedger();
-  const facilitator = startFacilitator({
+  const facilitator = behindLossyNetwork(settler, {
     port: port + 1,
-    secret: facilitatorAccount.secret(),
     lostReplies: 1,
     onLostReply: (txHash) => emit({ actor: "facilitator", text: `settled ${txHash} on-chain, then the reply was lost` }),
   });

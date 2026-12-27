@@ -76,7 +76,7 @@ app.use(redeemSettled({ terms: (req) => (req.path === "/report" ? price : undefi
 
 ## How to run
 
-Requirements: Node.js 22.12 or later and an internet connection. There are no environment variables and no secrets: the demo creates throwaway testnet accounts and funds them from Friendbot.
+Requirements: Node.js 22.12 or later and an internet connection. No environment variables or secrets are needed: the demo creates throwaway testnet accounts and funds them from Friendbot.
 
 ```bash
 npm install
@@ -101,6 +101,20 @@ The stock client paid twice for one report. With once, the same failure cost one
 ```
 
 The payment counts are read from the token contract's events on testnet, not from the demo's own bookkeeping. The process exits non-zero if the result is anything else.
+
+### Against the hosted OpenZeppelin facilitator
+
+By default the demo runs its own facilitator, so it works with no setup. To settle through the hosted OpenZeppelin facilitator that the Stellar docs recommend, get a free testnet key (no sign-in) and put it in `.env`:
+
+```bash
+cp .env.example .env
+curl https://channels.openzeppelin.com/testnet/gen     # prints {"apiKey":"..."}; paste it into .env
+npm run demo
+```
+
+The log then reads `payments are settled by the hosted facilitator at channels.openzeppelin.com`, and the result is the same: two payments with the stock client, one with `once`. Those settlements are fee-bumped and submitted from OpenZeppelin's channel accounts, which `once receipt` shows as separate "submitted by" and "fee paid by" accounts.
+
+### In a browser
 
 To watch the same run in a browser, and inspect payments afterwards:
 
@@ -135,7 +149,9 @@ MCP client configuration:
 
 Everything runs on Stellar testnet (Protocol 30). No contract is deployed: `once` reads state the protocol already writes. Payments in the demo are test XLM moved through its Stellar Asset Contract, `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`.
 
-Transactions from a demo run on 27 December 2026:
+Transactions from demo runs on 27 December 2026.
+
+With the demo's own facilitator:
 
 | What | Transaction |
 |---|---|
@@ -143,7 +159,15 @@ Transactions from a demo run on 27 December 2026:
 | Stock x402, second payment for the same report | [`f8e51f59b9a340013594c420425e80c89ebfb8e3dd9def53a3d58112810e0108`](https://stellar.expert/explorer/testnet/tx/f8e51f59b9a340013594c420425e80c89ebfb8e3dd9def53a3d58112810e0108) |
 | With `once`, the only payment (settled, reply lost, then redeemed) | [`ec562c6d4d4a3cf68fcfde13a780db4eb21f5d9e699a354e01ee2d234fd0216f`](https://stellar.expert/explorer/testnet/tx/ec562c6d4d4a3cf68fcfde13a780db4eb21f5d9e699a354e01ee2d234fd0216f) |
 
-The first two share a payer and payee; that pair is the double payment. Stellar RPC keeps about seven days of history, so after that `once receipt` on these hashes reports "not found" while the explorer links keep working. Running `npm run demo` produces fresh ones.
+Settled by the hosted OpenZeppelin facilitator (fee-bumped, through its Channels service):
+
+| What | Transaction |
+|---|---|
+| Stock x402, first payment (settled, reply lost) | [`3aa16ee76fdc56d971590edbc5804680ba41926964af04f3fc260498025f9135`](https://stellar.expert/explorer/testnet/tx/3aa16ee76fdc56d971590edbc5804680ba41926964af04f3fc260498025f9135) |
+| Stock x402, second payment for the same report | [`59d9261980d852caea43053d88137e39ac5231d7de9a2371df77fc4d24bff30f`](https://stellar.expert/explorer/testnet/tx/59d9261980d852caea43053d88137e39ac5231d7de9a2371df77fc4d24bff30f) |
+| With `once`, the only payment (settled, reply lost, then redeemed) | [`59cae037f15c001a4431aa719ead819dd794484da78dff32a89e46eaf9b22584`](https://stellar.expert/explorer/testnet/tx/59cae037f15c001a4431aa719ead819dd794484da78dff32a89e46eaf9b22584) |
+
+In each table the first two share a payer and payee; that pair is the double payment. Stellar RPC keeps about seven days of history, so after that `once receipt` on these hashes reports "not found" while the explorer links keep working. Running `npm run demo` produces fresh ones.
 
 ## How it works
 
@@ -171,7 +195,7 @@ The problem is known, and other people are working on it. This is where `once` s
 
 - **x402 `payment-identifier` extension.** The client sends an idempotency key and the server caches the response under it. It needs the server to support it, and it cannot help when the cache was never written or when the client signs a fresh payment.
 - **[x402 #4094](https://github.com/x402-foundation/x402/pull/4094)** proposes holding the signed payment and reconciling before signing again in the EVM fetch client. `payOnce` is that idea for Stellar, where the ledger gives a stronger answer.
-- **[Encore402](https://github.com/encore402/encore402)**, another entry in this hackathon, tackles the same lost-reply failure from the seller's side: Rust middleware with PostgreSQL that stores encrypted responses under idempotency keys and recovers them by scanning events. It is a larger system and has more testnet evidence than this project, including fee-bumped USDC settlements.
+- **[Encore402](https://github.com/encore402/encore402)**, another entry in this hackathon, tackles the same lost-reply failure from the seller's side: Rust middleware with PostgreSQL that stores encrypted responses under idempotency keys and recovers them by scanning events. It is a larger system and has more testnet evidence than this project, including USDC settlements.
 - **[x402-lens](https://github.com/Zedit42/x402-lens)** is a read-only diagnostic that checks the ledger before calling a payment failed.
 
 What `once` does differently:
@@ -183,9 +207,8 @@ What `once` does differently:
 
 ## What is unfinished, mocked or untested
 
-- **The failure is injected.** The demo facilitator is the official `@x402/stellar` facilitator scheme behind a local HTTP server that deliberately drops one reply after settling. The on-chain payments are real; the network fault is simulated.
+- **The failure is injected.** A local proxy sits between the API and the facilitator and deliberately drops one reply after the settlement has gone through. The facilitator is real (the official `@x402/stellar` scheme locally, or the hosted OpenZeppelin service) and so are the on-chain payments; the network fault is simulated.
 - **Testnet only.** `stellar:pubnet` is configured and the RPC calls are the same, but no mainnet payment has been made or decoded with this code. A scan of 251 recent mainnet USDC transfers found none shaped like an x402 payment to test against.
-- **Not tried against the hosted OpenZeppelin facilitator.** Fee-bumped settlements are handled in the decoder but only covered by reading the SDK types, not by a real fee-bumped payment.
 - **x402 `exact` scheme only.** MPP charge payments use the same Soroban authorization and should decode with `authorizationFromTransaction`, but MPP is not wired in or tested. MPP channels are out of scope: their payments are off-chain.
 - **History limit.** Verdicts rely on RPC history (about seven days by default). Older expired payments return `unknown` rather than a guess. The search assumes a signature was valid for at most 720 ledgers (about an hour); x402 uses about 12.
 - **Stores are simple.** The journal and redemption stores are in-memory or a single JSON file. A second presentation of a payment that is still being served is refused, but only within one process; a server running several instances needs a shared store.

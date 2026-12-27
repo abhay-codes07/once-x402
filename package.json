@@ -8,9 +8,9 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "demo": "tsx demo/run.ts",
+    "demo": "tsx --env-file-if-exists=.env demo/run.ts",
     "demo:unsent": "tsx demo/unsent.ts",
-    "web": "tsx web/server.ts",
+    "web": "tsx --env-file-if-exists=.env web/server.ts",
     "once": "tsx src/cli.ts",
     "mcp": "tsx src/mcp.ts",
     "test": "tsx --test test/*.test.ts",
