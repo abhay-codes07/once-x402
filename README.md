@@ -6,6 +6,8 @@ This is not another x402 paywall. It is a small reliability layer that sits besi
 
 Built for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail) (14–29 December 2026).
 
+**Demo video (2 min 12 s):** [watch on YouTube](https://youtu.be/WfURTJgGHMA), or [download the MP4](https://github.com/abhay-codes07/once-x402/releases/download/v1.0.0/once-demo.mp4). The clips in it are a real testnet run of the web console; narration is a synthetic voice.
+
 ![The web console after a run: the stock x402 client paid three times and got nothing, the once client paid once](docs/web-console.jpg)
 
 ## The problem
@@ -158,23 +160,25 @@ Everything runs on Stellar testnet (Protocol 30). No contract is deployed: `once
 
 Transactions from `npm run demo` on 27 December 2026. In each run the API gave up on every settlement after 2.5 seconds, and every one of them landed.
 
+Each hash links to stellar.expert. If its testnet pages fail to load, as they did for a while on 27 December, the Horizon link beside it returns the same transaction from SDF's own API, and `npm run once -- receipt <hash>` decodes it from Stellar RPC.
+
 With the demo's own facilitator:
 
-| What | Transaction |
-|---|---|
-| Stock x402, first payment, no report | [`b814555569e7f20260b086fb8ff131b9f574e2c25a8fa935ee633e7e33642ebc`](https://stellar.expert/explorer/testnet/tx/b814555569e7f20260b086fb8ff131b9f574e2c25a8fa935ee633e7e33642ebc) |
-| Stock x402, second payment, no report | [`0cb9eaa9ccba99123600f0e385cacd74fc3718c8e65d42f127df8a27a376d4cd`](https://stellar.expert/explorer/testnet/tx/0cb9eaa9ccba99123600f0e385cacd74fc3718c8e65d42f127df8a27a376d4cd) |
-| Stock x402, third payment, no report | [`a778ff9966c46c3c565b9aaec60ab698b3a535552f6cebe9f21ff71fcd5238c2`](https://stellar.expert/explorer/testnet/tx/a778ff9966c46c3c565b9aaec60ab698b3a535552f6cebe9f21ff71fcd5238c2) |
-| With `once`, the only payment, redeemed for the report | [`9edcbdc218691b5fdb12588f5507f4fb3fe42af69adca054f88f3835b249f9cf`](https://stellar.expert/explorer/testnet/tx/9edcbdc218691b5fdb12588f5507f4fb3fe42af69adca054f88f3835b249f9cf) |
+| What | Transaction (stellar.expert) | Same transaction, raw |
+|---|---|---|
+| Stock x402, first payment, no report | [`b814555569e7f20260b086fb8ff131b9f574e2c25a8fa935ee633e7e33642ebc`](https://stellar.expert/explorer/testnet/tx/b814555569e7f20260b086fb8ff131b9f574e2c25a8fa935ee633e7e33642ebc) | [Horizon](https://horizon-testnet.stellar.org/transactions/b814555569e7f20260b086fb8ff131b9f574e2c25a8fa935ee633e7e33642ebc) |
+| Stock x402, second payment, no report | [`0cb9eaa9ccba99123600f0e385cacd74fc3718c8e65d42f127df8a27a376d4cd`](https://stellar.expert/explorer/testnet/tx/0cb9eaa9ccba99123600f0e385cacd74fc3718c8e65d42f127df8a27a376d4cd) | [Horizon](https://horizon-testnet.stellar.org/transactions/0cb9eaa9ccba99123600f0e385cacd74fc3718c8e65d42f127df8a27a376d4cd) |
+| Stock x402, third payment, no report | [`a778ff9966c46c3c565b9aaec60ab698b3a535552f6cebe9f21ff71fcd5238c2`](https://stellar.expert/explorer/testnet/tx/a778ff9966c46c3c565b9aaec60ab698b3a535552f6cebe9f21ff71fcd5238c2) | [Horizon](https://horizon-testnet.stellar.org/transactions/a778ff9966c46c3c565b9aaec60ab698b3a535552f6cebe9f21ff71fcd5238c2) |
+| With `once`, the only payment, redeemed for the report | [`9edcbdc218691b5fdb12588f5507f4fb3fe42af69adca054f88f3835b249f9cf`](https://stellar.expert/explorer/testnet/tx/9edcbdc218691b5fdb12588f5507f4fb3fe42af69adca054f88f3835b249f9cf) | [Horizon](https://horizon-testnet.stellar.org/transactions/9edcbdc218691b5fdb12588f5507f4fb3fe42af69adca054f88f3835b249f9cf) |
 
 Settled by the hosted OpenZeppelin facilitator (fee-bumped, through its Channels service):
 
-| What | Transaction |
-|---|---|
-| Stock x402, first payment, no report | [`855eae3a47502de0ed767baab5eee30f113b058d605244cb56f41b2060db04bc`](https://stellar.expert/explorer/testnet/tx/855eae3a47502de0ed767baab5eee30f113b058d605244cb56f41b2060db04bc) |
-| Stock x402, second payment, no report | [`a712a448bd88c696d0b05fd684fb371d7eeaa27abafe78fe8a97186a2ed4d6fc`](https://stellar.expert/explorer/testnet/tx/a712a448bd88c696d0b05fd684fb371d7eeaa27abafe78fe8a97186a2ed4d6fc) |
-| Stock x402, third payment, no report | [`fe4524fb4afa8e791e51ac5124fc403925beb15b5aa95f8d3447cc6f59bb77c8`](https://stellar.expert/explorer/testnet/tx/fe4524fb4afa8e791e51ac5124fc403925beb15b5aa95f8d3447cc6f59bb77c8) |
-| With `once`, the only payment, redeemed for the report | [`cd00dfe9dde72775c844ce77e9741e9c769b1fc5c3e5552faf58ac8549d9fdf9`](https://stellar.expert/explorer/testnet/tx/cd00dfe9dde72775c844ce77e9741e9c769b1fc5c3e5552faf58ac8549d9fdf9) |
+| What | Transaction (stellar.expert) | Same transaction, raw |
+|---|---|---|
+| Stock x402, first payment, no report | [`855eae3a47502de0ed767baab5eee30f113b058d605244cb56f41b2060db04bc`](https://stellar.expert/explorer/testnet/tx/855eae3a47502de0ed767baab5eee30f113b058d605244cb56f41b2060db04bc) | [Horizon](https://horizon-testnet.stellar.org/transactions/855eae3a47502de0ed767baab5eee30f113b058d605244cb56f41b2060db04bc) |
+| Stock x402, second payment, no report | [`a712a448bd88c696d0b05fd684fb371d7eeaa27abafe78fe8a97186a2ed4d6fc`](https://stellar.expert/explorer/testnet/tx/a712a448bd88c696d0b05fd684fb371d7eeaa27abafe78fe8a97186a2ed4d6fc) | [Horizon](https://horizon-testnet.stellar.org/transactions/a712a448bd88c696d0b05fd684fb371d7eeaa27abafe78fe8a97186a2ed4d6fc) |
+| Stock x402, third payment, no report | [`fe4524fb4afa8e791e51ac5124fc403925beb15b5aa95f8d3447cc6f59bb77c8`](https://stellar.expert/explorer/testnet/tx/fe4524fb4afa8e791e51ac5124fc403925beb15b5aa95f8d3447cc6f59bb77c8) | [Horizon](https://horizon-testnet.stellar.org/transactions/fe4524fb4afa8e791e51ac5124fc403925beb15b5aa95f8d3447cc6f59bb77c8) |
+| With `once`, the only payment, redeemed for the report | [`cd00dfe9dde72775c844ce77e9741e9c769b1fc5c3e5552faf58ac8549d9fdf9`](https://stellar.expert/explorer/testnet/tx/cd00dfe9dde72775c844ce77e9741e9c769b1fc5c3e5552faf58ac8549d9fdf9) | [Horizon](https://horizon-testnet.stellar.org/transactions/cd00dfe9dde72775c844ce77e9741e9c769b1fc5c3e5552faf58ac8549d9fdf9) |
 
 In each table the first three share a payer and payee: one agent paying three times for a report it never got. Stellar RPC keeps about seven days of history, so after that `once receipt` on these hashes reports "not found"; the explorer links keep working.
 
